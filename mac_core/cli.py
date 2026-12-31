@@ -1,12 +1,14 @@
-#!/usr/bin/env python3 
+#!/usr/bin/env python3
 
-import platform
 import os
-import time 
 import sys
+import time
+import platform
+
 from generator import generate_random_mac
 from validator import normalize_mac, check_mac, get_mac_type
 
+from platforms import list_interfaces, current_mac, interface_exists
 
 # ANSI COLORS
 GREEN = "\033[92m"
@@ -33,6 +35,14 @@ def typing(text, delay=0.002):
         sys.stdout.flush()
         time.sleep(delay)
 
+        
+def is_admin():
+    if platform.system() == "Windows": 
+        import ctypes 
+        return ctypes.windll.shell32.IsUserAdmin() != 0
+
+    return os.geteuid() == 0
+
 
 def print_banner():
     banner = r"""
@@ -43,67 +53,251 @@ def print_banner():
 | |  | | (_| | (__| |___| (_) | | |  __/
 |_|  |_|\__,_|\___|\_____\___/|_|  \___|
 
-             MacCore v1.0 by ne0mesys
+        MacCore v1.0 by ne0mesys
 """
     typing(GREEN + banner + RESET, 0.001)
 
 
 def print_menu():
     menu = f"""
-{CYAN}    [1]{WHITE} Generate MAC
+{CYAN}    [1]{WHITE} Randomize MAC
 {CYAN}    [2]{WHITE} Select vendor
 {CYAN}    [3]{WHITE} Validate MAC
 {CYAN}    [4]{WHITE} List network interfaces
 {CYAN}    [5]{WHITE} View current MAC
+{CYAN}    [6]{WHITE} Reset to Default 
 
 {RED}    [0]{WHITE} Exit
 """
     print(menu)
 
 
-def generate_mac(): 
-    clear_screen()
-    print_banner()
-    mac = generate_random_mac()
+def select_interface():
+
+    try:
+        interfaces = list_interfaces()
+
+    except (OSError, RuntimeError) as error:
+        print(f"{RED}[!] Could not retrieve interfaces: {error}{RESET}")
+        input("\n        Press Enter to continue...")
+        return None
+
+    if not interfaces:
+        print(f"{RED}[!] No network interfaces found.{RESET}")
+        input("\n        Press Enter to continue...")
+        return None
 
     print(f"""
-{GREEN}  [*] MAC Address generated succesfully!{RESET}
-{GREEN}  [*] {WHITE}Generated MAC: {YELLOW}{mac}{RESET}
-{GREEN}  [*] {WHITE}Type: Locally administered unicast{RESET}
 
-    {CYAN}[1] {WHITE} Return to Menu
-    {CYAN}[2] {WHITE} Regenerate again
-    {CYAN}[3] {WHITE} Use this MAC Address
+{YELLOW}  [*]{WHITE} Available interfaces:{RESET}
+""")
 
-    {RED}[0] {WHITE} Exit
-      """)
+    for index, interface in enumerate(interfaces, start=1):
+        print(f"""    {CYAN}[{index}]{RESET} {YELLOW}{interface}{RESET}""")
 
-    choice = input(f"\t{GREEN}>> {WHITE}").strip()
+    print(f"""        
+    {RED}[0]{RESET} Cancel
+""")
 
-    if choice == "1": 
-        exit 
+    choice = input(f"        {GREEN}>> {WHITE}").strip()
 
-    if choice == "2": 
-        generate_mac()
+    if choice == "0":
+        return None
 
-    if choice == "3": 
+    if not choice.isdigit():
+        print(f"\n{RED}    [!] Invalid selection.{RESET}")
+        time.sleep(1)
+        return None
+
+    index = int(choice) - 1
+
+    if index < 0 or index >= len(interfaces):
+        print(f"\n{RED}    [!] Invalid selection.{RESET}")
+        time.sleep(1)
+        return None
+
+    return interfaces[index]
+
+
+def choose_interface(mac):
+
+    while True:
         clear_screen()
         print_banner()
-        print(f"\n{GREEN}[*]{RESET} Setting up the Mac Address...\n") 
-        if os.geteuid() != 0: 
-            print(f"{RED}[!] Error: user does not have root privileges!\n")
+
+        interface = select_interface()
+
+        if interface is None:
+            return 0
+
+        try:
+            old_mac = current_mac(interface)
+
+            print(f"""
+{YELLOW}  [*] {WHITE}Interface selected: {YELLOW}{interface}{RESET}
+{GREEN}  [*] {WHITE}Old MAC:   {GREEN}{old_mac}{RESET}
+{YELLOW}  [*] {WHITE}Established MAC: {YELLOW}{mac}{RESET}
+""")
+
+        except (ValueError, OSError, RuntimeError) as error:
+            print(f"\n{RED}[!] {error}{RESET}")
+
+        print(f"""    {CYAN}[1] {WHITE}Return to Menu
+    {CYAN}[2] {WHITE}Select another interface
+    {CYAN}[3] {WHITE}Generate another MAC 
+
+    {RED}[0] {WHITE}Exit
+""")
+
+        choice = input(f"        {GREEN}>> {RESET}").strip()
+
+        if choice == "1":
+            return 2
+
+        elif choice == "2":
+            continue
+
+        elif choice == "3": 
+            return 0
+
+        elif choice == "0":
             return 1
-        else:
-            interface = input(f"{GREEN}[*]{RESET} Enter your interface: {GREEN}") 
-            os.system(f"sudo macchanger -m {mac} {interface} >/dev/null")
-            time.sleep(1)
-            print(f"\n{GREEN}[*] New MAC Address established ({YELLOW}{mac}{RESET})")
-            input(f"\n{YELLOW}Press Enter to return to Menu...{RESET}")
-            
 
-    if choice == "0": 
-        return 1
+def generate_mac():
 
+    while True:
+        clear_screen()
+        print_banner()
+
+        mac = generate_random_mac()
+
+        while True:
+
+            print(f"""
+
+{GREEN}  [*] MAC Address generated successfully!{RESET}
+
+{YELLOW}  [*] {WHITE}Generated MAC: {YELLOW}{mac}{RESET}
+{YELLOW}  [*] {WHITE}Type: Locally administered unicast{RESET}
+
+    {CYAN}[1] {WHITE}Return to Menu
+    {CYAN}[2] {WHITE}Randomize another MAC
+    {CYAN}[3] {WHITE}Select network interface
+
+    {RED}[0] {WHITE}Exit
+""")
+
+            choice = input(f"\t{GREEN}>> {WHITE}").strip()
+
+            if choice == "1":
+                return 0
+
+            elif choice == "2":
+                break
+
+            elif choice == "3":
+
+                result = choose_interface(mac)
+
+                if result == 1:
+                    return 1
+
+                elif result == 2: 
+                    return 2
+
+                clear_screen()
+                print_banner()
+
+            elif choice == "0":
+                return 1
+
+            else:
+                print(f"{RED}[!] Invalid option.{RESET}")
+                time.sleep(1)
+
+
+def view_current_mac():
+
+    while True:
+
+        clear_screen()
+        print_banner()
+
+        interfaces = list_interfaces()
+
+        print(f"\n{GREEN}[*]{WHITE} Available interfaces:{RESET}\n")
+
+        for interface in interfaces:
+            print(f"    {GREEN}[*] {interface}{RESET}")
+
+        interface = input(
+        f"\n{GREEN}[*]{WHITE} Enter interface name: {GREEN}"
+        ).strip()
+
+        try:
+            mac = current_mac(interface)
+
+            print(f"\n{GREEN}[*]{WHITE} Current MAC: {YELLOW}{mac}{RESET}")
+
+        except (ValueError, OSError, RuntimeError) as error:
+            print(f"\n{RED}[!] {error}{RESET}")
+
+        print(f"""
+        {CYAN}[1] {WHITE}Return to Menu
+        {CYAN}[2] {WHITE}Refresh interfaces
+
+        {RED}[0] {WHITE}Exit
+        """)
+
+        choice = input(f"\t{GREEN}>> {RESET}").strip()
+
+        if choice == "1":
+            return
+
+        elif choice == "2":
+            continue
+
+        elif choice == "0":
+            return 1
+
+
+
+def list_interface():
+
+    while True:
+        clear_screen()
+        print_banner()
+
+        print(f"""
+{YELLOW}  [*] {WHITE}Available interfaces:{RESET}
+        """)
+
+        try:
+            interfaces = list_interfaces()
+
+            for interface in interfaces:
+                print(f"    {CYAN}[*]{YELLOW} {interface}{RESET}")
+
+        except (OSError, RuntimeError) as error:
+            print(f"{RED}[!] Error: {error}{RESET}")
+
+        print(f"""
+    {CYAN}[1] {WHITE}Return to Menu
+    {CYAN}[2] {WHITE}Refresh interfaces
+
+    {RED}[0] {WHITE}Exit
+""")
+
+        choice = input(f"\t{GREEN}>> {RESET}").strip()
+
+        if choice == "1":
+            return
+
+        elif choice == "2":
+            continue
+
+        elif choice == "0":
+            return 1
 
 
 def validate_mac():
@@ -122,6 +316,7 @@ def validate_mac():
 
     {CYAN}[1] {WHITE}Return to Menu
     {CYAN}[2] {WHITE}Revalidate again
+
     {RED}[0] {WHITE}Exit
 """)
 
@@ -155,6 +350,54 @@ def validate_mac():
         )
         return
 
+def reset(): 
+
+    if is_admin() == 0: 
+        
+        clear_screen()
+        print_banner()
+
+        print(f"""
+    {GREEN}  [*] RESET TO DEFAULT [*] """)
+
+        try: 
+            interfaces = list_interfaces()
+
+            if not interfaces: 
+                print(f"{RED}[!] No interfaces found.{RESET}")
+                input("\nPress Enter to continue...")
+                return
+
+            for interface in interfaces:
+                try:
+                    mac = os.system("sudo macchanger -p {interface}") 
+
+                    print(f"""
+    {CYAN}  [*]{WHITE} Interface: {CYAN}{interface}{RESET}
+    {GREEN}  [*]{WHITE} Current Mac: {GREEN}{mac}{RESET}
+                           """)
+
+                except (ValueError, OSError, RuntimeError) as error: 
+                    print(f"""
+    {CYAN}  [*]{WHITE} Interface: {CYAN}{interface}{RESET}
+    {RED}  [!] Could not inspect the: {error}{RESET}
+                          """)
+
+        except (OSError, RuntimeError) as error:
+            print(f"""
+    {RED}  [!] {error}{RESET}
+                  """)
+
+        input(f"{YELLOW}Press Enter to return to Menu")
+
+    else: 
+        print(f"""
+{RED}  [!] User must have root privileges!
+              """)
+        sys.exit(1)
+
+
+
 
 def start(): 
 
@@ -170,13 +413,26 @@ def start():
         if choice == "0":
             break
 
-        if choice == "1": 
-            if generate_mac() == 1:
+        elif choice == "1": 
+            result = generate_mac()
+
+            if result == 1: 
                 sys.exit(0)
 
-        if choice == "3": 
+        elif choice == "3": 
             if validate_mac() == 1: 
                 sys.exit(0)
 
+        elif choice == "4": 
+            if list_interface() == 1:
+                sys.exit(0)
+
+        elif choice == "5":
+            if view_current_mac() == 1:
+                sys.exit(0)
+
+        elif choice == "6": 
+           reset()
+                
         else: 
             pass
