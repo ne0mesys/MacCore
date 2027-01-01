@@ -5,11 +5,7 @@ import json
 import secrets
 
 
-_VENDORS_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(__file__)),
-    "data", 
-    "vendors.json"
-)
+_VENDORS_PATH = os.path.join(os.path.dirname(__file__), "data", "vendors.json")
 
 _cache = None
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-from cli import start
+from mac_core.cli import start
 
 
 def main():

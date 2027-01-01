@@ -6,10 +6,11 @@ import time
 import platform
 import subprocess
 
-from generator import generate_random_mac
-from validator import normalize_mac, check_mac, get_mac_type
-from vendors import vendor_names, generate_vendor_mac
-from platforms import list_interfaces, current_mac, interface_exists, set_mac
+# cli.py
+from .generator import generate_random_mac
+from .validator import normalize_mac, check_mac, get_mac_type
+from .vendors import vendor_names, generate_vendor_mac
+from .platforms import list_interfaces, current_mac, interface_exists, set_mac
 
 # ANSI COLORS
 GREEN = "\033[92m"
