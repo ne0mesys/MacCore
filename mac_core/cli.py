@@ -8,7 +8,7 @@ import subprocess
 
 from generator import generate_random_mac
 from validator import normalize_mac, check_mac, get_mac_type
-
+from vendors import vendor_names, generate_vendor_mac
 from platforms import list_interfaces, current_mac, interface_exists, set_mac
 
 # ANSI COLORS
@@ -205,22 +205,22 @@ def generate_mac():
 {YELLOW}  [*] {WHITE}Generated MAC: {YELLOW}{mac}{RESET}
 {YELLOW}  [*] {WHITE}Type: Locally administered unicast{RESET}
 
-    {CYAN}[1] {WHITE}Return to Menu
+    {GREEN}[1] {WHITE}Select network interface
     {CYAN}[2] {WHITE}Randomize another MAC
-    {CYAN}[3] {WHITE}Select network interface
+    {CYAN}[3] {WHITE}Return to Menu
 
     {RED}[0] {WHITE}Exit
 """)
 
             choice = input(f"\t{GREEN}>> {WHITE}").strip()
 
-            if choice == "1":
+            if choice == "3":
                 return 0
 
             elif choice == "2":
                 break
 
-            elif choice == "3":
+            elif choice == "1":
 
                 result = choose_interface(mac)
 
@@ -285,6 +285,119 @@ def view_current_mac():
         elif choice == "0":
             return 1
 
+def select_vendor():
+
+    if not is_admin(): 
+        print(f"""
+{RED}  [!] User must have root privileges!\n""")
+        sys.exit(1)
+
+    clear_screen()
+    print_banner()
+
+    try: 
+        names = vendor_names()
+    except (FileNotFoundError, ValueError) as error: 
+        print(f"""
+{RED}  [!] {error}{RESET}
+              """)
+
+        input(f"{YELLOW}\n\tPress Enter to continue{RESET}")
+        return None
+
+    if not names: 
+        print(f"""
+{RED}  [!] No vendors found in vendors.json{RESET}
+              """)
+        input(f"{YELLOW}\n\tPress Enter to continue{RESET}")
+        return None
+
+    print(f"""
+{GREEN}  [*]{WHITE} Available Vendors:     
+    """)
+
+    for index, name in enumerate(names, start=1):
+        print(f"""  {CYAN}  [{index:>2}]{RESET} {YELLOW}{name}{RESET}""")
+
+    print(f"""
+{RED}  [0]{RESET} Cancel
+          """)
+
+    choice = input(f"\t{GREEN}>> {RESET}").strip()
+
+    if choice == "0": 
+        return None
+
+    if not choice.isdigit():
+        print(f"""
+{RED}  [!] Invalid Section {RESET}""")
+        time.sleep(1)
+        return None
+
+    index = int(choice) - 1
+    if index < 0 or index >= len(names): 
+        print(f"\n{RED}    [!] Invalid selection.{RESET}")
+        time.sleep(1)
+        return None
+
+    return names[index]
+
+
+def generate_vendor_mac_menu():
+    while True:
+        vendor = select_vendor()
+        if vendor is None:
+            return 0
+
+        try:
+            mac = generate_vendor_mac(vendor)
+        except (ValueError, FileNotFoundError) as error:
+            print(f"\n{RED}[!] {error}{RESET}")
+            input("\n        Press Enter to continue...")
+            continue
+
+        clear_screen()
+        print_banner()
+        print(f"""
+
+{GREEN}  [*] Vendor selected successfully!{RESET}
+
+{YELLOW}  [*] {WHITE}Vendor: {YELLOW}{vendor}{RESET}
+{YELLOW}  [*] {WHITE}MAC:    {YELLOW}{mac}{RESET}
+{YELLOW}  [*] {WHITE}Type:   Universal unicast (vendor OUI){RESET}
+
+    {GREEN}[1] {WHITE}Select network interface
+    {CYAN}[2] {WHITE}Generate another MAC (same vendor)
+    {CYAN}[3] {WHITE}Choose another vendor
+    {CYAN}[4] {WHITE}Return to Menu
+
+    {RED}[0] {WHITE}Exit
+""")
+
+        choice = input(f"\t{GREEN}>> {WHITE}").strip()
+
+        if choice == "1":
+            result = choose_interface(mac)
+            if result == 1:
+                return 1
+            elif result == 2:
+                return 2
+
+        elif choice == "2":
+            continue
+
+        elif choice == "3":
+            continue
+
+        elif choice == "4":
+            return 0
+
+        elif choice == "0":
+            return 1
+
+        else:
+            print(f"{RED}[!] Invalid option.{RESET}")
+            time.sleep(1)
 
 
 def list_interface():
@@ -461,6 +574,11 @@ def start():
             result = generate_mac()
 
             if result == 1: 
+                sys.exit(0)
+
+        elif choice == "2": 
+            result = generate_vendor_mac_menu()
+            if result == 1:
                 sys.exit(0)
 
         elif choice == "3": 

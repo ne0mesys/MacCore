@@ -15,7 +15,8 @@ elif SYSTEM == "Windows":
     from .windows import (
         list_interfaces,
         current_mac,
-        interface_exists
+        interface_exists,
+        set_mac
     )
 
 else:
