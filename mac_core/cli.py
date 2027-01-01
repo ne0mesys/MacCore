@@ -4,11 +4,12 @@ import os
 import sys
 import time
 import platform
+import subprocess
 
 from generator import generate_random_mac
 from validator import normalize_mac, check_mac, get_mac_type
 
-from platforms import list_interfaces, current_mac, interface_exists
+from platforms import list_interfaces, current_mac, interface_exists, set_mac
 
 # ANSI COLORS
 GREEN = "\033[92m"
@@ -136,11 +137,34 @@ def choose_interface(mac):
             print(f"""
 {YELLOW}  [*] {WHITE}Interface selected: {YELLOW}{interface}{RESET}
 {GREEN}  [*] {WHITE}Old MAC:   {GREEN}{old_mac}{RESET}
-{YELLOW}  [*] {WHITE}Established MAC: {YELLOW}{mac}{RESET}
+{YELLOW}  [*] {WHITE}New MAC:   {YELLOW}{mac}{RESET}
 """)
 
         except (ValueError, OSError, RuntimeError) as error:
             print(f"\n{RED}[!] {error}{RESET}")
+            input("\n        Press Enter to continue...")
+            continue
+
+        try:
+            set_mac(interface, mac)
+            applied = current_mac(interface)
+
+            if applied.upper() == mac.upper():
+                print(f"""
+{GREEN}  [*] {WHITE}MAC applied successfully!
+{GREEN}  [*] {WHITE}Current MAC: {GREEN}{applied}{RESET}
+""")
+            else:
+                print(f"""
+{YELLOW}  [!] {WHITE}MAC applied but current MAC differs:
+{YELLOW}  [*] {WHITE}Expected: {YELLOW}{mac}{RESET}
+{YELLOW}  [*] {WHITE}Current:  {YELLOW}{applied}{RESET}
+""")
+
+        except (ValueError, OSError, RuntimeError) as error:
+            print(f"""
+{RED}  [!] Could not apply MAC: {error}{RESET}
+""")
 
         print(f"""    {CYAN}[1] {WHITE}Return to Menu
     {CYAN}[2] {WHITE}Select another interface
@@ -162,6 +186,7 @@ def choose_interface(mac):
 
         elif choice == "0":
             return 1
+
 
 def generate_mac():
 
@@ -352,51 +377,70 @@ def validate_mac():
 
 def reset(): 
 
-    if is_admin() == 0: 
-        
-        clear_screen()
-        print_banner()
+    clear_screen()
+    print_banner()
 
+    print(f"""
+{GREEN}  [*] RESET TO DEFAULT [*] """)
+
+    if not is_admin(): 
         print(f"""
-    {GREEN}  [*] RESET TO DEFAULT [*] """)
+{RED}  [!] User must have root privileges!\n""")
+
+        input(f"{YELLOW}\tPress Enter to return to Menu...{RESET}")
+        return 
+
+    try: 
+        interfaces = list_interfaces()
+    
+    except (OSError, RuntimeError) as error:
+        print(f"""
+{RED}  [!] Could not retrieve interfaces: {error}{RESET}
+""")
+        input(f"{YELLOW}Press Enter to return to Menu...{RESET}")
+        return 
+
+    if not interfaces:
+        print(f"""
+{RED}  [!] No interfaces found.{RESET}""")
+        input(f"{YELLOW}Press Enter to return to Menu...{RESET}")
+        return
+
+    for interface in interfaces: 
+        if interface == "lo": 
+            continue 
 
         try: 
-            interfaces = list_interfaces()
+            old_mac = current_mac(interface) 
 
-            if not interfaces: 
-                print(f"{RED}[!] No interfaces found.{RESET}")
-                input("\nPress Enter to continue...")
-                return
+            result = subprocess.run(
+                ["sudo", "macchanger", "-p", interface],
+                capture_output = True,
+                text = True 
+            )
 
-            for interface in interfaces:
-                try:
-                    mac = os.system("sudo macchanger -p {interface}") 
+            if result.returncode != 0: 
+                print(f"""
+{RED}  [!]{WHITE} Interface: {CYAN}{interface}{RESET}
+{RED}  [!] Failed to restore {result.stderr.strip()}{RESET}
+                      """)
+                continue 
 
-                    print(f"""
-    {CYAN}  [*]{WHITE} Interface: {CYAN}{interface}{RESET}
-    {GREEN}  [*]{WHITE} Current Mac: {GREEN}{mac}{RESET}
-                           """)
+            new_mac = current_mac(interface)
 
-                except (ValueError, OSError, RuntimeError) as error: 
-                    print(f"""
-    {CYAN}  [*]{WHITE} Interface: {CYAN}{interface}{RESET}
-    {RED}  [!] Could not inspect the: {error}{RESET}
-                          """)
-
-        except (OSError, RuntimeError) as error:
             print(f"""
-    {RED}  [!] {error}{RESET}
+{CYAN}  [*]{WHITE} Interface: {CYAN}{interface}{RESET}
+{YELLOW}  [*]{WHITE} Previous Mac: {YELLOW}{old_mac}{RESET}
+{CYAN}  [*]{WHITE} Permanent/Current Mac: {CYAN}{new_mac}{RESET} 
+                       """)
+
+        except (ValueError, OSError, RuntimeError) as error: 
+            print(f"""
+{CYAN}  [*]{WHITE} Interface: {CYAN}{interface}{RESET}
+{RED}  [!] Could not reset: {error}{RESET}
                   """)
 
-        input(f"{YELLOW}Press Enter to return to Menu")
-
-    else: 
-        print(f"""
-{RED}  [!] User must have root privileges!
-              """)
-        sys.exit(1)
-
-
+    input(f"{YELLOW}\tPress Enter to return to Menu")
 
 
 def start(): 

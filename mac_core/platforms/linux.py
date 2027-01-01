@@ -3,6 +3,32 @@
 import subprocess
 import re
 
+
+def set_mac(interface: str, mac: str) -> bool: 
+    if not interface_exists(interface): 
+        raise ValueError(f"Interface: '{interface}' not found")
+
+    subprocess.run(
+        ["ip", "link", "set", "dev", interface, "down"],
+        capture_output = True
+    )
+
+    result = subprocess.run(
+        ["ip", "link", "set", "dev", interface, "address", mac],
+        capture_output = True
+    )
+
+    subprocess.run(
+        ["ip", "link", "set", "dev", interface, "up"],
+        capture_output = True,
+        text = True
+    )
+
+    if result.returncode != 0: 
+        raise RuntimeError(result.stderr.strip() or "Failed to set the MAC")
+
+    return True
+
 def interface_exists(interface: str) -> bool: 
     result = subprocess.run(
             ["ip", "link", "show", "dev", interface],

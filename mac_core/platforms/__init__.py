@@ -7,7 +7,8 @@ if SYSTEM == "Linux":
     from .linux import (
         list_interfaces,
         current_mac,
-        interface_exists
+        interface_exists,
+        set_mac
     )
 
 elif SYSTEM == "Windows":
